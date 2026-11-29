@@ -179,3 +179,41 @@ h1 { font-size: 22px; font-weight: 600; letter-spacing: -0.01em; margin: 2px 0 0
 .ai-badge { font-size: 10.5px; letter-spacing: 0.03em; padding: 2px 8px; border-radius: 10px; color: var(--yellow); border: 1px solid #c9ab5c55; background: #c9ab5c14; }
 .ai-badge.ai-saved { color: var(--accent); border-color: var(--accent-dim); background: #7fa98a22; }
 .ai-assumed { font-size: 11.5px; color: var(--text-faint); font-style: italic; }
+
+/* ---- Build 29: meal pills, serving size, a roomier Food tab, Notes ---- */
+.top-r { display: flex; align-items: center; gap: 8px; }
+.chip.icon { padding: 0; width: 38px; height: 38px; min-height: 38px; justify-content: center; }
+.pills { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.pill { min-height: 44px; border-radius: 12px; border: 1px solid var(--border-soft); background: var(--bg); color: var(--text-dim); font-size: 13px; font-weight: 500; padding: 0 4px; transition: color var(--t-tap) ease, background var(--t-tap) ease, border-color var(--t-tap) ease; }
+.pill.on { background: var(--accent-soft); border-color: var(--accent-dim); color: var(--accent); font-weight: 600; }
+.szrow { display: grid; grid-template-columns: 1fr 84px; gap: 10px; }
+.sheet input:disabled, .sheet select:disabled { opacity: 0.6; }
+.ai-r1 { margin-bottom: 8px; }
+.ai-r1 .pills { flex: 1; }
+.ai-row .pill { min-height: 40px; font-size: 12px; }
+/* Food tab: more room per row and a proper tap target for each + Add */
+#view .meal-head { padding: 18px 8px 6px; }
+#view .meal-head button { margin: 0; padding: 0 14px; min-height: 36px; border: 1px solid var(--accent-dim); border-radius: 999px; font-size: 13px; font-weight: 500; }
+#view .frow { min-height: 58px; padding: 8px 10px; gap: 12px; }
+#view .frow .f-name { font-size: 15px; }
+#view .frow .f-nums { font-size: 13px; }
+#view .frow .f-nums small { font-size: 11.5px; margin-top: 2px; }
+#view .empty { padding: 22px 8px; }
+/* Notes */
+.np-chip { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--tabs-h) + env(safe-area-inset-bottom) + 70px); z-index: 60; background: var(--accent); color: #13231a; border: none; border-radius: 999px; padding: 13px 20px; font-size: 14px; font-weight: 600; box-shadow: 0 6px 24px #0008; max-width: 92vw; }
+.np-chip[hidden] { display: none; }
+body.np-picking { cursor: crosshair; }
+body.np-picking #app { outline: 2px dashed var(--accent-dim); outline-offset: -4px; }
+.np-pick { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-top: 8px; padding: 8px 10px; border: 1px solid var(--accent-dim); background: var(--accent-soft); border-radius: 10px; font-size: 12px; color: var(--text-dim); word-break: break-word; }
+.np-x { background: none; border: none; color: var(--text-faint); font-size: 18px; min-width: 32px; min-height: 32px; padding: 0 6px; flex-shrink: 0; }
+.np-x.armed { color: var(--red); font-size: 12px; }
+.np-msg { min-height: 18px; font-size: 12.5px; color: var(--accent); margin-top: 8px; }
+.np-list { margin-top: 6px; }
+.np-note { border-top: 1px solid var(--border-soft); padding: 10px 2px; }
+.np-note.editing { background: var(--accent-soft); border-radius: 8px; padding-left: 8px; padding-right: 8px; }
+.np-note-top { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; color: var(--text-faint); }
+.np-note-text { font-size: 14px; margin-top: 2px; white-space: pre-wrap; word-break: break-word; }
+.np-note-pick { font-size: 11.5px; color: var(--text-faint); margin-top: 4px; word-break: break-word; }
+.np-empty { font-size: 13px; color: var(--text-faint); padding: 12px 2px; }
+
+.sheet .grid3 { align-items: end; }

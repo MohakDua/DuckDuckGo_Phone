@@ -26,7 +26,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "b28.0";
+    var VERSION = "b29.0";
     var KEY = "duck.phone.v1", SNAPKEY = "duck.phone.snap", TOK = "duck.phone.tok";
     var API = "https://www.googleapis.com/drive/v3", UP = "https://www.googleapis.com/upload/drive/v3";
     var SCOPE = "https://www.googleapis.com/auth/drive.appdata";
@@ -157,6 +157,13 @@
         for (var i = 0; i < M.foods.length; i++) if (String(M.foods[i].name).trim().toLowerCase() === n) return M.foods[i];
         return null;
     }
+    function r3(x) { return Math.round(x * 1000) / 1000; }
+    function foodSize(M, id) {   // the saved food's serving size {g, unit} by laptop id, or null
+        if (typeof id !== "number") return null;
+        for (var i = 0; i < M.foods.length; i++) if (M.foods[i].id === id && M.foods[i].serving_g) return { g: M.foods[i].serving_g, unit: M.foods[i].serving_unit };
+        return null;
+    }
+    function unitOf(M, c) { var z = c.food_id != null ? foodSize(M, c.food_id) : null; return z ? z.unit : (c.serving_unit || null); }
     function findFood(M, id) {
         for (var d in M.food) { var a = M.food[d]; for (var i = 0; i < a.length; i++) if (a[i].id === id) return { date: d, list: a, i: i }; }
         return null;
@@ -167,12 +174,14 @@
             M.pendCell[c.habit + ":" + c.date] = true;
         } else if (c.type === "food_add") {
             (M.food[c.date] = M.food[c.date] || []).push({ id: "p:" + c.id, meal: c.meal, name: c.name, qty: c.qty, kcal: round1(c.kcal * c.qty), protein: round1(c.protein * c.qty),
-                unit_kcal: c.kcal, unit_protein: c.protein, food_id: c.food_id == null ? null : c.food_id, pending: true });
+                unit_kcal: c.kcal, unit_protein: c.protein, food_id: c.food_id == null ? null : c.food_id, pending: true,
+                grams: c.grams > 0 ? c.grams : null, unit: c.grams > 0 ? unitOf(M, c) : null });
             if (sent) M.lockedFood["p:" + c.id] = true;
         } else if (c.type === "food_edit") {
             var f = findFood(M, c.entry);
             if (f) { M.food[f.date][f.i] = Object.assign({}, f.list[f.i], { meal: c.meal, name: c.name, qty: c.qty, kcal: round1(c.kcal * c.qty), protein: round1(c.protein * c.qty),
-                unit_kcal: c.kcal, unit_protein: c.protein, food_id: c.food_id == null ? null : c.food_id, pending: true }); }
+                unit_kcal: c.kcal, unit_protein: c.protein, food_id: c.food_id == null ? null : c.food_id, pending: true,
+                grams: c.grams > 0 ? c.grams : null, unit: c.grams > 0 ? unitOf(M, c) : null }); }
         } else if (c.type === "food_del") {
             var g = findFood(M, c.entry);
             if (g) g.list.splice(g.i, 1);
@@ -180,7 +189,7 @@
             var day = (M.log[c.date] = M.log[c.date] || {});
             if (c.state) day[c.key] = c.state; else delete day[c.key];
         } else if (c.type === "food_lib_add") {   // shows in the suggestions at once; the laptop skips it as a duplicate if the name is already there
-            if (!savedFood(M, c.name)) M.foods.push({ id: "p:" + c.id, name: c.name, kcal: c.kcal, protein: c.protein, pending: true });
+            if (!savedFood(M, c.name)) M.foods.push({ id: "p:" + c.id, name: c.name, kcal: c.kcal, protein: c.protein, serving_g: c.serving_g || null, serving_unit: c.serving_g ? c.serving_unit : null, pending: true });
         }
     }
     function foodSum(M, date) {
@@ -213,7 +222,7 @@
                 for (var i = 0; i < q.length; i++) if (q[i].id === addId && q[i].type === "food_add") add = q[i];
                 if (!add) return false;   // already sent: it can be changed after the laptop has confirmed it
                 if (ch.type === "food_del") q = q.filter(function (x) { return x !== add; });
-                else { add.meal = ch.meal; add.name = ch.name; add.qty = ch.qty; add.kcal = ch.kcal; add.protein = ch.protein; add.food_id = ch.food_id; }
+                else { add.meal = ch.meal; add.name = ch.name; add.qty = ch.qty; add.kcal = ch.kcal; add.protein = ch.protein; add.food_id = ch.food_id; add.grams = ch.grams; add.serving_g = ch.serving_g; add.serving_unit = ch.serving_unit; }
                 S.queue = q; save(); scheduleSync(2500);
                 return true;
             }
@@ -363,7 +372,7 @@
             html += es.map(function (e) {
                 var locked = M.lockedFood[e.id];
                 return '<button type="button" class="frow' + (e.pending ? " pend" : "") + '" data-k="f' + esc(e.id) + '" data-act="food-edit" data-id="' + esc(e.id) + '"' + (locked ? ' data-locked="1"' : "") + '><span class="f-name">' + esc(e.name) +
-                    (e.qty && e.qty !== 1 ? ' <span class="f-sub">× ' + num(e.qty) + "</span>" : "") + '</span><span class="f-nums">' + num(e.kcal) + " kcal<small>" + num(e.protein) + " g protein</small></span></button>";
+                    (e.grams && e.unit ? ' <span class="f-sub">' + num(e.grams) + " " + e.unit + "</span>" : e.qty && e.qty !== 1 ? ' <span class="f-sub">× ' + num(e.qty) + "</span>" : "") + '</span><span class="f-nums">' + num(e.kcal) + " kcal<small>" + num(e.protein) + " g protein</small></span></button>";
             }).join("");
         });
         if (!list.length) html += '<div class="empty">Nothing logged for ' + esc(dayLabel(date).toLowerCase()) + ". Tap + Add food.</div>";
@@ -396,6 +405,7 @@
     function toast(msg, ms) {
         var t = $("toast");
         t.textContent = msg;
+        if (typeof NP !== "undefined" && NP) NP.last.toast = String(msg || "").slice(0, 200);
         t.classList.add("show");
         clearTimeout(toastT);
         toastT = setTimeout(function () { t.classList.remove("show"); }, ms || 2600);
@@ -488,18 +498,43 @@
         if ((status === "red" || status === "yellow") && !h.derived && threeInARow(model(), h, date)) openNote(h, date, true);
     }
 
+    // ---- meal pills (Build 29): four big buttons instead of a drop-down. The chosen one is kept in data-v of the group.
+    function mealPills(id, cur, extra) {
+        return '<div class="pills" role="radiogroup" aria-label="Meal"' + (id ? ' id="' + id + '"' : "") + ' data-v="' + cur + '"' + (extra || "") + ">" + MEALS.map(function (m) {
+            return '<button type="button" role="radio" class="pill' + (m === cur ? " on" : "") + '" aria-checked="' + (m === cur ? "true" : "false") + '" data-act="meal-pick" data-m="' + m + '">' + m.charAt(0).toUpperCase() + m.slice(1) + "</button>";
+        }).join("") + "</div>";
+    }
+    function pickPill(btn) {   // marks one pill on, and returns its group
+        var g = btn.parentNode;
+        g.dataset.v = btn.dataset.m;
+        Array.prototype.forEach.call(g.querySelectorAll(".pill"), function (b) { var on = b === btn; b.classList.toggle("on", on); b.setAttribute("aria-checked", on ? "true" : "false"); });
+        return g;
+    }
+    // ---- serving size and "what I ate in g / ml" (Build 29). The size says what ONE serving weighs; an amount in g / ml turns into servings.
+    function foodSizeNow() { var g = parseFloat($("fsg").value); return g > 0 ? { g: g, unit: $("fsu").value === "ml" ? "ml" : "g" } : null; }
+    function foodSizeSync() {   // the amount box only exists while a size is known
+        var z = foodSizeNow();
+        $("fgr-wrap").hidden = !z;
+        if (z) $("fgr-u").textContent = z.unit; else $("fgr").value = "";
+    }
+    function foodWeightToQty() { var z = foodSizeNow(), g = parseFloat($("fgr").value); if (z && g > 0) $("fq").value = r3(g / z.g); }
+
     // ---- food sheet (add / edit)
     function openFood(opts) {
         var M = model();
         if (!M) return;
         var e = opts.entry || null, date = D();
         var meal = e ? e.meal : opts.meal || guessMeal();
+        var sz = e && e.food_id != null ? foodSize(M, e.food_id) : null;   // a saved food's size is the saved food's: shown, not editable here
         var body = "<h2>" + (e ? "Edit food" : "Add food") + '</h2><div class="sub">' + esc(dayFull(date)) + "</div>";
         body += '<label for="fn">Name</label><div class="ta"><input id="fn" type="text" maxlength="80" value="' + esc(e ? e.name : "") + '" autocomplete="off" autocapitalize="sentences" role="combobox" aria-expanded="false" aria-controls="fta"><div class="ta-list" id="fta" role="listbox" hidden></div></div>' +
-            '<div class="grid3"><div><label for="fq">Quantity</label><input id="fq" type="number" inputmode="decimal" step="any" min="0" value="' + (e ? e.qty : 1) + '"></div>' +
-            '<div><label for="fk">kcal each</label><input id="fk" type="number" inputmode="decimal" step="any" min="0" value="' + (e ? e.unit_kcal : "") + '"></div>' +
-            '<div><label for="fp">Protein g each</label><input id="fp" type="number" inputmode="decimal" step="any" min="0" value="' + (e ? e.unit_protein : "") + '"></div></div>' +
-            '<label for="fm">Meal</label><select id="fm">' + MEALS.map(function (m) { return '<option value="' + m + '"' + (m === meal ? " selected" : "") + ">" + m.charAt(0).toUpperCase() + m.slice(1) + "</option>"; }).join("") + "</select>" +
+            '<label>Meal</label>' + mealPills("fm", meal) +
+            '<div class="grid3"><div><label for="fq">Servings</label><input id="fq" type="number" inputmode="decimal" step="any" min="0" value="' + (e ? e.qty : 1) + '"></div>' +
+            '<div><label for="fk">kcal / serving</label><input id="fk" type="number" inputmode="decimal" step="any" min="0" value="' + (e ? e.unit_kcal : "") + '"></div>' +
+            '<div><label for="fp">Protein g / serving</label><input id="fp" type="number" inputmode="decimal" step="any" min="0" value="' + (e ? e.unit_protein : "") + '"></div></div>' +
+            '<label for="fsg">One serving weighs (optional)</label><div class="szrow"><input id="fsg" type="number" inputmode="decimal" step="any" min="0" placeholder="For example 150"' + (sz ? " disabled" : "") + ' value="' + (sz ? sz.g : "") + '">' +
+            '<select id="fsu" aria-label="Unit"' + (sz ? " disabled" : "") + '><option value="g"' + (!sz || sz.unit !== "ml" ? " selected" : "") + '>g</option><option value="ml"' + (sz && sz.unit === "ml" ? " selected" : "") + ">ml</option></select></div>" +
+            '<div id="fgr-wrap" hidden><label for="fgr">Or type what you ate, in <span id="fgr-u">g</span></label><input id="fgr" type="number" inputmode="decimal" step="any" min="0" placeholder="Servings fill in for you" value="' + (e && e.grams ? e.grams : "") + '"></div>' +
             (e ? "" : '<label class="chk" id="fsave-wrap" hidden><input type="checkbox" id="fsave" checked><span>Save to my foods</span></label>') +
             '<div class="total" id="ftotal"></div>' +
             '<div class="btns"><button type="button" class="btn primary" data-act="food-save"' + (e ? ' data-id="' + esc(e.id) + '"' : "") + ">Save</button>" +
@@ -508,15 +543,20 @@
         openSheet(body);
         U.foodId = e && e.food_id != null ? e.food_id : null;
         U.taList = [];
+        foodSizeSync();
         var upd = function () {
             var q = parseFloat($("fq").value) || 0, k = parseFloat($("fk").value) || 0, p = parseFloat($("fp").value) || 0;
             $("ftotal").textContent = "Total: " + num(k * q) + " kcal · " + num(p * q) + " g protein";
         };
-        ["fq", "fk", "fp"].forEach(function (id) { $(id).addEventListener("input", upd); $(id).addEventListener("focus", hideTypeahead); });
-        $("fm").addEventListener("focus", hideTypeahead);
-        // type-ahead: saved foods (+ the ones just saved from this phone) matching what is typed; a tap fills name, kcal and protein per unit
+        ["fq", "fk", "fp", "fgr", "fsg"].forEach(function (id) { $(id).addEventListener("input", upd); $(id).addEventListener("focus", hideTypeahead); });
+        $("fq").addEventListener("input", function () { $("fgr").value = ""; upd(); });   // typing servings drops the typed amount
+        $("fgr").addEventListener("input", function () { foodWeightToQty(); upd(); });
+        $("fsg").addEventListener("input", function () { foodSizeSync(); foodWeightToQty(); upd(); });
+        $("fsu").addEventListener("change", function () { foodSizeSync(); foodWeightToQty(); upd(); });
+        // type-ahead: saved foods (+ the ones just saved from this phone) matching what is typed; a tap fills name, kcal, protein and size per serving
         $("fn").addEventListener("input", function () {
             U.foodId = null;   // typing after a pick makes it a different food
+            $("fsg").disabled = false; $("fsu").disabled = false;
             var M2 = model(), term = this.value.trim().toLowerCase();
             var exact = savedFood(M2, term);
             if (exact && !$("fk").value && !$("fp").value) { fillFood(exact); upd(); }   // the exact name with the numbers still empty fills them, like the laptop
@@ -543,7 +583,7 @@
         var list = foodMatches(M, term).filter(function (f) { return String(f.name).trim().toLowerCase() !== term; });   // an exact, finished name needs no suggestion
         U.taList = list;
         box.innerHTML = list.map(function (f, i) {
-            return '<button type="button" role="option" data-act="food-pick" data-i="' + i + '"><span class="t-name">' + esc(f.name) + (f.pending ? " •" : "") + '</span><span class="t-nums">' + num(f.kcal) + " kcal · " + num(f.protein) + " g</span></button>";
+            return '<button type="button" role="option" data-act="food-pick" data-i="' + i + '"><span class="t-name">' + esc(f.name) + (f.pending ? " •" : "") + '</span><span class="t-nums">' + num(f.kcal) + " kcal · " + num(f.protein) + " g" + (f.serving_g ? " · " + num(f.serving_g) + " " + f.serving_unit : "") + "</span></button>";
         }).join("");
         box.hidden = !list.length;
         $("fn").setAttribute("aria-expanded", list.length ? "true" : "false");
@@ -552,6 +592,10 @@
     function fillFood(f) {
         $("fn").value = f.name; $("fk").value = f.kcal; $("fp").value = f.protein;
         U.foodId = typeof f.id === "number" ? f.id : null;   // a food saved from this phone has no laptop id yet
+        $("fsg").value = f.serving_g || ""; $("fsu").value = f.serving_unit === "ml" ? "ml" : "g";
+        $("fsg").disabled = $("fsu").disabled = !!(f.serving_g && U.foodId != null);   // a saved food's size is not changed from the entry
+        $("fgr").value = "";
+        foodSizeSync();
         if (!(+$("fq").value > 0)) $("fq").value = 1;
         hideTypeahead();
     }
@@ -564,16 +608,20 @@
     function guessMeal() { var h = new Date().getHours(); return h < 11 ? "breakfast" : h < 15 ? "lunch" : h < 18 ? "snack" : "dinner"; }
     function saveFood(editId) {
         var name = $("fn").value.trim(), qty = parseFloat($("fq").value), k = parseFloat($("fk").value) || 0, p = parseFloat($("fp").value) || 0;
+        var z = foodSizeNow(), gr = parseFloat($("fgr").value), byW = !!(z && gr > 0);
+        if (byW) qty = r3(gr / z.g);
         if (!name) { toast("Give it a name."); return; }
-        if (!(qty > 0)) { toast("Quantity has to be more than zero."); return; }
-        var f = { meal: $("fm").value, name: name, qty: qty, kcal: k, protein: p, food_id: U.foodId == null ? null : U.foodId };
+        if (!(qty > 0)) { toast("Servings have to be more than zero."); return; }
+        var f = { meal: $("fm").dataset.v, name: name, qty: qty, kcal: k, protein: p, food_id: U.foodId == null ? null : U.foodId };
+        if (z) { f.serving_g = z.g; f.serving_unit = z.unit; }
+        if (byW) f.grams = gr;
         if (editId) {
             var id = /^\d+$/.test(editId) ? Number(editId) : editId;
             if (!enqueue(Object.assign({ type: "food_edit", entry: id }, f))) { toast("This entry is still being sent. Try again in a moment."); return; }
         } else {
             if (diffDays(D(), today()) > 0) { toast("That day has not come yet."); return; }
             var w = $("fsave-wrap");
-            if (w && !w.hidden && $("fsave").checked) enqueue({ type: "food_lib_add", name: name, kcal: k, protein: p });   // per ONE unit, like My foods
+            if (w && !w.hidden && $("fsave").checked) enqueue(z ? { type: "food_lib_add", name: name, kcal: k, protein: p, serving_g: z.g, serving_unit: z.unit } : { type: "food_lib_add", name: name, kcal: k, protein: p });   // per ONE serving, like My foods
             enqueue(Object.assign({ type: "food_add", date: D() }, f));
         }
         closeSheet();
@@ -586,12 +634,12 @@
     // list, shows it as an editable card, and only when you press Add does each row become an ordinary food_add change.
     // COUPLING: AI_PROMPT, AI_SCHEMA, readReply and cleanItems are copies of AI_PROMPT, AI_SCHEMA, gemini_read and ai_clean_items in app.py.
     // Change one, change the other (tests/test_ai_food.py compares the prompt and schema). The key lives ONLY in its own localStorage slot (GKEY).
-    var GEMINI_MODEL = "gemini-3.6-flash";                        // the ONE place the model id lives on the phone (the laptop's is GEMINI_MODEL in app.py)
+    var GEMINI_MODEL = "gemini-3.5-flash-lite";                   // the ONE place the model id lives on the phone (the laptop's is GEMINI_MODEL in app.py; Build 29 made them the same)
     var GEMINI_BASE = "https://generativelanguage.googleapis.com";
     var GKEY = "duck.phone.gemini";                               // the Gemini key: its own slot - never inside S, the queue, the snapshot or anything uploaded
     var GEMINI_TIMEOUT = 45000, AI_MAX_PX = 1024, AI_MAX_SAVED = 150, AI_MAX_ITEMS = 30, AI_MAX_TEXT = 2000;
-    var AI_PROMPT = "You help log food in a personal habit tracker. From the person's description and/or photo, list what they ate as separate food items.\nReply with JSON only, in exactly this shape: {\"items\":[{\"meal\":\"breakfast|lunch|snack|dinner\",\"name\":\"short food name\",\"qty\":number,\"kcal\":number,\"protein\":number,\"food_id\":integer or null,\"note\":\"short text\",\"estimate\":true or false}]}\nRules:\n- kcal and protein are for ONE unit (qty 1), not the total. qty is how many units were eaten, for example 2 for two eggs.\n- Below is the person's list of saved foods, with kcal and protein per unit. When an item is the same food as a saved one, prefer it: use that saved food's id as food_id, and its name and numbers. Otherwise food_id is null and you give your own numbers.\n- Always state your portion assumption in note, in a few words, for example \"1 medium bowl, about 200 g\". Never leave note empty.\n- Set estimate to true when the numbers come from guessing portions in a photo or from a vague description, and false when they come from a saved food or a clear quantity.\n- Choose meal from what the person says. If they do not say, guess from the time: before 11:00 breakfast, 11:00 to 14:59 lunch, 15:00 to 17:59 snack, 18:00 or later dinner.\n- The entry is for the date {DATE}. The time now is {TIME}.\n- Use the person's own words for names where you can. Keep names short.\n- If there is no food in the text or photo, return {\"items\":[]}.\nSaved foods (id | name | kcal per unit | protein g per unit):\n{SAVED}\nThe person wrote: {TEXT}";
-    var AI_SCHEMA = {"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object", "properties": {"meal": {"type": "string", "enum": ["breakfast", "lunch", "snack", "dinner"]}, "name": {"type": "string"}, "qty": {"type": "number"}, "kcal": {"type": "number"}, "protein": {"type": "number"}, "food_id": {"type": "integer", "nullable": true}, "note": {"type": "string"}, "estimate": {"type": "boolean"}}, "required": ["meal", "name", "qty", "kcal", "protein", "food_id", "note", "estimate"]}}}, "required": ["items"]};
+    var AI_PROMPT = "You help log food in a personal habit tracker. From the person's description and/or photo, list what they ate as separate food items.\nReply with JSON only, in exactly this shape: {\"items\":[{\"meal\":\"breakfast|lunch|snack|dinner\",\"name\":\"short food name\",\"qty\":number,\"kcal\":number,\"protein\":number,\"food_id\":integer or null,\"grams\":number or null,\"note\":\"short text\",\"estimate\":true or false}]}\nRules:\n- kcal and protein are for ONE unit (qty 1), not the total. qty is how many units were eaten, for example 2 for two eggs.\n- Below is the person's list of saved foods, with kcal and protein per serving. When an item is the same food as a saved one, prefer it: use that saved food's id as food_id, and its name and numbers. Otherwise food_id is null and you give your own numbers.\n- A saved food line may end with a serving size, for example \"serving 150 g\" or \"serving 200 ml\". For a matched saved food that has a serving size, give the amount eaten in grams (use the number of g or ml, in the unit of that line) and set qty to 1. For every other item set grams to null and use qty.\n- Always state your portion assumption in note, in a few words, for example \"1 medium bowl, about 200 g\". Never leave note empty.\n- Set estimate to true when the numbers come from guessing portions in a photo or from a vague description, and false when they come from a saved food or a clear quantity.\n- Choose meal from what the person says. If they do not say, guess from the time: before 11:00 breakfast, 11:00 to 14:59 lunch, 15:00 to 17:59 snack, 18:00 or later dinner.\n- The entry is for the date {DATE}. The time now is {TIME}.\n- Use the person's own words for names where you can. Keep names short.\n- If there is no food in the text or photo, return {\"items\":[]}.\nSaved foods (id | name | kcal per serving | protein g per serving | serving size if known):\n{SAVED}\nThe person wrote: {TEXT}";
+    var AI_SCHEMA = {"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object", "properties": {"meal": {"type": "string", "enum": ["breakfast", "lunch", "snack", "dinner"]}, "name": {"type": "string"}, "qty": {"type": "number"}, "kcal": {"type": "number"}, "protein": {"type": "number"}, "food_id": {"type": "integer", "nullable": true}, "grams": {"type": "number", "nullable": true}, "note": {"type": "string"}, "estimate": {"type": "boolean"}}, "required": ["meal", "name", "qty", "kcal", "protein", "food_id", "grams", "note", "estimate"]}}}, "required": ["items"]};
     var AI_ERRORS = {
         nokey: "No Gemini key on this phone yet. Open Sync (the dot at the top) and paste your key there.",
         badkey: "Google did not accept the key. Open Sync and check that the whole key was pasted, and that the key is allowed to use the Gemini API.",
@@ -612,7 +660,7 @@
     function aiNum(x) { x = Math.round(Number(x) * 10) / 10; return String(x); }   // 63 -> "63" (same as _ai_num in app.py; an exact half may differ by 0.1, which is harmless)
     function aiSavedLines(M) {
         var list = M.foods.filter(function (f) { return typeof f.id === "number"; }).sort(function (a, b) { return b.id - a.id; }).slice(0, AI_MAX_SAVED);
-        var out = list.map(function (f) { return [f.id, String(f.name || "").replace(/\s+/g, " ").trim().slice(0, 60), aiNum(f.kcal), aiNum(f.protein)]; })
+        var out = list.map(function (f) { var r = [f.id, String(f.name || "").replace(/\s+/g, " ").trim().slice(0, 60), aiNum(f.kcal), aiNum(f.protein)]; if (f.serving_g && (f.serving_unit === "g" || f.serving_unit === "ml")) r.push("serving " + aiNum(f.serving_g) + " " + f.serving_unit); return r; })
             .filter(function (r) { return r[1]; }).map(function (r) { return r.join(" | "); });
         return out.length ? out.join("\n") : "(none yet)";
     }
@@ -633,12 +681,21 @@
             var qty = clampNum(it.qty, 1, 0.01, 1000), kcal = clampNum(it.kcal, 0, 0, 100000), protein = clampNum(it.protein, 0, 0, 10000);
             var fid = null;
             if (it.food_id !== null && it.food_id !== undefined && typeof it.food_id !== "boolean" && isFinite(Number(it.food_id))) fid = Math.trunc(Number(it.food_id));
+            var grams = null, unit = null, sgram = null;
             if (fid !== null) {
                 var hit = null;
                 M.foods.forEach(function (f) { if (f.id === fid) hit = f; });
-                if (hit) { name = String(hit.name).slice(0, 80); kcal = Number(hit.kcal) || 0; protein = Number(hit.protein) || 0; } else fid = null;
+                if (hit) {
+                    name = String(hit.name).slice(0, 80); kcal = Number(hit.kcal) || 0; protein = Number(hit.protein) || 0;
+                    var g = typeof it.grams === "boolean" ? null : clampNum(it.grams, null, 0, 20000);
+                    if (hit.serving_g && (hit.serving_unit === "g" || hit.serving_unit === "ml") && g !== null && g > 0) {   // Build 29: a matched saved food with a size is logged by weight
+                        g = Math.max(0.1, g);
+                        grams = g; unit = hit.serving_unit; sgram = hit.serving_g;
+                        qty = clampNum(r3(g / hit.serving_g), 1, 0.001, 1000);
+                    }
+                } else fid = null;
             }
-            out.push({ meal: meal, name: name, qty: qty, kcal: round1(kcal), protein: round1(protein), food_id: fid,
+            out.push({ meal: meal, name: name, qty: qty, kcal: round1(kcal), protein: round1(protein), food_id: fid, grams: grams, unit: unit, serving_g: sgram,
                        note: String(it.note == null ? "" : it.note).replace(/\s+/g, " ").trim().slice(0, 160), estimate: !!it.estimate });
         });
         return out;
@@ -786,13 +843,13 @@
     }
     function aiRows() {
         $("ai-rows").innerHTML = AI.items.map(function (it, i) {
-            return '<div class="ai-row" data-i="' + i + '"><div class="ai-r1"><select data-f="meal" aria-label="Meal">' +
-                MEALS.map(function (m) { return '<option value="' + m + '"' + (it.meal === m ? " selected" : "") + ">" + m.charAt(0).toUpperCase() + m.slice(1) + "</option>"; }).join("") + "</select>" +
+            return '<div class="ai-row" data-i="' + i + '"><div class="ai-r1">' + mealPills("", it.meal, ' data-ai="' + i + '"') +
                 '<button type="button" class="ai-del" data-act="ai-del" data-i="' + i + '" aria-label="Remove this row">×</button></div>' +
                 '<input type="text" data-f="name" value="' + esc(it.name) + '" maxlength="80" aria-label="Food name">' +
-                '<div class="grid3"><div><label>Quantity</label><input type="number" inputmode="decimal" step="any" min="0" data-f="qty" value="' + it.qty + '"></div>' +
-                '<div><label>kcal each</label><input type="number" inputmode="decimal" step="any" min="0" data-f="kcal" value="' + it.kcal + '"></div>' +
-                '<div><label>Protein g each</label><input type="number" inputmode="decimal" step="any" min="0" data-f="protein" value="' + it.protein + '"></div></div>' +
+                '<div class="grid3"><div><label>Servings</label><input type="number" inputmode="decimal" step="any" min="0" data-f="qty" value="' + it.qty + '"></div>' +
+                '<div><label>kcal / serving</label><input type="number" inputmode="decimal" step="any" min="0" data-f="kcal" value="' + it.kcal + '"></div>' +
+                '<div><label>Protein g / serving</label><input type="number" inputmode="decimal" step="any" min="0" data-f="protein" value="' + it.protein + '"></div></div>' +
+                (it.grams != null && it.serving_g ? '<label>Amount eaten (' + esc(it.unit) + ')</label><input type="number" inputmode="decimal" step="any" min="0" data-f="grams" value="' + it.grams + '">' : "") +
                 '<div class="ai-r3">' + (it.estimate ? '<span class="ai-badge">estimate</span>' : "") + (it.food_id != null ? '<span class="ai-badge ai-saved">saved food</span>' : "") +
                 '<span class="ai-assumed">' + esc(it.note) + "</span></div></div>";
         }).join("");
@@ -810,9 +867,14 @@
         if (!row || !t.dataset.f) return;
         var it = AI.items[+row.dataset.i];
         if (!it) return;
-        if (t.dataset.f === "meal" || t.dataset.f === "name") it[t.dataset.f] = t.value;
+        if (t.dataset.f === "name") it.name = t.value;
         else it[t.dataset.f] = Math.max(0, parseFloat(t.value) || 0);
-        if (t.dataset.f === "name" && it.food_id != null) it.food_id = null;   // a renamed row is no longer "the saved food"
+        if (t.dataset.f === "name" && it.food_id != null) { it.food_id = null; it.grams = null; it.serving_g = null; it.unit = null; var gb = row.querySelector('[data-f="grams"]'); if (gb) { gb.previousSibling.remove(); gb.remove(); } }   // a renamed row is no longer "the saved food" (no size either)
+        if (it.serving_g && it.grams != null) {   // the amount and the servings of a sized saved food move together (same as the laptop)
+            var qb = row.querySelector('[data-f="qty"]'), gb2 = row.querySelector('[data-f="grams"]');
+            if (t.dataset.f === "grams") { it.qty = r3(it.grams / it.serving_g); if (qb) qb.value = it.qty; }
+            else if (t.dataset.f === "qty") { it.grams = Math.round(it.qty * it.serving_g * 10) / 10; if (gb2) gb2.value = it.grams; }
+        }
         aiTotals();
     }
     function aiConfirm() {
@@ -820,8 +882,10 @@
         if (!rows.length) return;
         if (diffDays(AI.date, today()) > 0) { toast("That day has not come yet."); return; }
         rows.forEach(function (it) {
-            enqueue({ type: "food_add", date: AI.date, meal: it.meal, name: it.name.trim().slice(0, 80), qty: it.qty > 0 ? it.qty : 1, kcal: it.kcal, protein: it.protein,
-                      food_id: it.food_id == null ? null : it.food_id });
+            var ch = { type: "food_add", date: AI.date, meal: it.meal, name: it.name.trim().slice(0, 80), qty: it.qty > 0 ? it.qty : 1, kcal: it.kcal, protein: it.protein,
+                       food_id: it.food_id == null ? null : it.food_id };
+            if (it.food_id != null && it.grams > 0 && it.serving_g) { ch.grams = it.grams; ch.serving_g = it.serving_g; ch.serving_unit = it.unit; }   // a sized saved food is logged by its amount
+            enqueue(ch);
         });
         AI.items = []; AI.text = ""; AI.img = ""; AI.preview = "";
         closeSheet();
@@ -830,6 +894,7 @@
     }
     document.addEventListener("input", function (ev) {
         if (ev.target && ev.target.id === "ai-text") AI.text = ev.target.value;
+        else if (ev.target && ev.target.id === "np-text") NP.text = ev.target.value;
         else aiRowInput(ev);
     });
     document.addEventListener("change", function (ev) {
@@ -844,6 +909,182 @@
             if (items[i].kind === "file" && items[i].type.indexOf("image/") === 0) { var f = items[i].getAsFile(); if (f) { ev.preventDefault(); aiTakeFile(f); return; } }
         }
     });
+
+    // ================================================================ NOTES with "Point at it" (Build 29)
+    // A small notes sheet for bringing feedback into a chat. Write a note, press Point at it, tap the thing you mean, and the note carries where
+    // it was: the screen, the app build, a short selector, the visible words, the position and the window size. Copy all builds one plain-text
+    // block to paste into a chat. PRIVACY: an input's value is NEVER recorded (a pick on a field records its label only), nothing is recorded from
+    // anything marked data-np-skip, and the notes stay in this phone's browser (localStorage "duck.notes"): never in the sync queue, Drive or the laptop.
+    // COUPLING: the laptop has its own copy (static/script.js, "NOTES" section); keep the Copy all format and the pick fields the same.
+    var NOTES_KEY = "duck.notes", NP_BUILD = "b29";
+    var NP = { picking: false, text: "", pick: null, editId: null, msg: "", last: { toast: "", err: "" } };
+    var NP_BLOCK = ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend", "dblclick", "contextmenu", "auxclick"];
+    function npLoad() { try { var a = JSON.parse(localStorage.getItem(NOTES_KEY) || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return npMem; } }
+    var npMem = [];
+    function npStore(list) { npMem = list; try { localStorage.setItem(NOTES_KEY, JSON.stringify(list)); return true; } catch (e) { return false; } }
+    function npId() { return "n" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+    function npStamp(ts) {
+        var d = new Date(ts);
+        return d.getDate() + " " + ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getMonth()] + " " + d.getFullYear() + " " + p2(d.getHours()) + ":" + p2(d.getMinutes());
+    }
+    function npScreen() { return "phone " + (TITLES[U.tab] || U.tab) + " (" + D() + ")"; }
+    function npSelector(el) {
+        function part(n) {
+            var t = n.tagName.toLowerCase();
+            if (n.id) t += "#" + n.id;
+            var cls = Array.prototype.filter.call(n.classList || [], function (c) { return !/^(on|open|sel|selected|hover|active|enter|leaving)$/.test(c); }).slice(0, 3);
+            if (cls.length) t += "." + cls.join(".");
+            var act = n.getAttribute("data-act") || n.getAttribute("data-mode") || n.getAttribute("data-tab");
+            if (act) t += '[data-act="' + String(act).slice(0, 40) + '"]';
+            return t;
+        }
+        var out = part(el), up = el.parentElement;
+        while (up && up !== document.body) {
+            if (up.id || (up.classList && up.classList.length)) { out += " (in " + (up.id ? "#" + up.id : "." + up.classList[0]) + ")"; break; }
+            up = up.parentElement;
+        }
+        return out.slice(0, 160);
+    }
+    function npText(el) {   // the words on screen. NEVER an input's value: fields give their label only.
+        if (el.closest && el.closest("[data-np-skip]")) return "[hidden on purpose]";
+        var tag = el.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") {
+            if (el.type === "password") return "[field]";
+            return String(el.getAttribute("aria-label") || el.getAttribute("placeholder") || el.name || "[field]").replace(/\s+/g, " ").trim().slice(0, 80);
+        }
+        var c = el.cloneNode(true);
+        Array.prototype.forEach.call(c.querySelectorAll("input,textarea,select,script,style,[data-np-skip]"), function (n) { n.remove(); });
+        return String(c.textContent || "").replace(/\s+/g, " ").trim().slice(0, 80);
+    }
+    function npDescribe(el) {
+        var r = el.getBoundingClientRect();
+        return { screen: npScreen(), version: NP_BUILD, selector: npSelector(el), text: npText(el),
+                 x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), vw: window.innerWidth, vh: window.innerHeight };
+    }
+    function npPickLine(p) {
+        if (!p) return "";
+        return "Pointed at: " + p.selector + (p.text ? ' · "' + p.text + '"' : "") + " · x " + p.x + ", y " + p.y + ", " + p.w + " x " + p.h + " · window " + p.vw + " x " + p.vh;
+    }
+    function npCopyText() {
+        var list = npLoad().slice().sort(function (a, b) { return b.ts - a.ts; });
+        var out = ["DuckGoDo notes · phone · build " + NP_BUILD + " · " + npStamp(Date.now())];
+        if (NP.last.toast) out.push("Last message on screen: " + NP.last.toast);
+        if (NP.last.err) out.push("Last error: " + NP.last.err);
+        out.push("");
+        if (!list.length) out.push("(no notes yet)");
+        list.forEach(function (n, i) {
+            out.push((i + 1) + ") " + npStamp(n.ts));
+            out.push(n.text || "(no text)");
+            if (n.pick) { out.push("   Screen: " + n.pick.screen + " · " + n.pick.version); out.push("   " + npPickLine(n.pick)); }
+            out.push("");
+        });
+        return out.join("\n").replace(/\n+$/, "\n");
+    }
+    function npSheet() {
+        var list = npLoad().slice().sort(function (a, b) { return b.ts - a.ts; });
+        var body = "<h2>Notes</h2><div class=\"sub\">For feedback. Press Point at it, tap the thing you mean, and the note remembers where it was. Notes stay on this phone.</div>" +
+            '<textarea id="np-text" rows="3" maxlength="2000" placeholder="What did you notice?" aria-label="Note" data-np-skip>' + esc(NP.text) + "</textarea>" +
+            (NP.pick ? '<div class="np-pick"><span>Pointing at: ' + esc(NP.pick.selector) + (NP.pick.text ? ' · "' + esc(NP.pick.text) + '"' : "") + '</span><button type="button" class="np-x" data-act="np-unpick" aria-label="Forget the pick">×</button></div>' : "") +
+            '<div class="btns"><button type="button" class="btn" data-act="np-point">Point at it</button><button type="button" class="btn primary" data-act="np-save">' + (NP.editId ? "Save changes" : "Save") + "</button>" +
+            (NP.editId ? '<button type="button" class="btn" data-act="np-cancel">Cancel</button>' : "") + "</div>" +
+            '<div class="np-msg" role="status">' + esc(NP.msg) + "</div>" +
+            '<div class="np-list">' + (list.length ? list.map(function (n) {
+                return '<div class="np-note' + (NP.editId === n.id ? " editing" : "") + '" data-act="np-edit" data-id="' + esc(n.id) + '"><div class="np-note-top"><span>' + esc(npStamp(n.ts)) +
+                    '</span><button type="button" class="np-x" data-act="np-del" data-id="' + esc(n.id) + '" aria-label="Delete this note">×</button></div><div class="np-note-text">' + esc(n.text || "(no text)") + "</div>" +
+                    (n.pick ? '<div class="np-note-pick">' + esc(n.pick.selector) + (n.pick.text ? ' · "' + esc(n.pick.text) + '"' : "") + "</div>" : "") + "</div>";
+            }).join("") : '<div class="np-empty">No notes yet.</div>') + "</div>" +
+            '<div class="btns"><button type="button" class="btn" data-act="np-copy">Copy all</button><button type="button" class="btn" data-act="close">Close</button></div>';
+        openSheet(body);
+    }
+    function npTarget(ev) {
+        var el = ev.target;
+        return el && el.nodeType === 1 && el.id !== "np-chip" ? el : null;
+    }
+    function npBlocker(ev) {
+        if (!NP.picking || (ev.target && ev.target.id === "np-chip")) return;
+        ev.stopImmediatePropagation();
+        if (ev.type.indexOf("touch") !== 0) ev.preventDefault();   // a touch event must stay free to turn into the click we are waiting for
+    }
+    function npClick(ev) {
+        if (!NP.picking || (ev.target && ev.target.id === "np-chip")) return;
+        ev.preventDefault(); ev.stopPropagation(); ev.stopImmediatePropagation();
+        var el = npTarget(ev);
+        npEndPick(el ? npDescribe(el) : null);
+    }
+    function npStartPick() {
+        var t = $("np-text"); if (t) NP.text = t.value;
+        closeSheet();
+        NP.picking = true;
+        document.body.classList.add("np-picking");
+        var chip = $("np-chip"); chip.hidden = false;
+        document.addEventListener("click", npClick, true);
+        NP_BLOCK.forEach(function (n) { document.addEventListener(n, npBlocker, true); });
+    }
+    function npEndPick(pick) {
+        NP.picking = false;
+        document.body.classList.remove("np-picking");
+        $("np-chip").hidden = true;
+        NP_BLOCK.forEach(function (n) { document.removeEventListener(n, npBlocker, true); });
+        setTimeout(function () { document.removeEventListener("click", npClick, true); }, 0);   // the click that ended the pick is still on its way
+        if (pick) NP.pick = pick;
+        setTimeout(npSheet, 30);
+    }
+    function npSave() {
+        var t = $("np-text"), text = (t ? t.value : NP.text).trim();
+        if (!text && !NP.pick) { NP.text = text; NP.msg = "Write something, or point at something first."; npSheet(); return; }
+        var list = npLoad();
+        var wasEdit = !!NP.editId;
+        if (wasEdit) { var n = list.filter(function (x) { return x.id === NP.editId; })[0]; if (n) { n.text = text; n.pick = NP.pick; n.edited = Date.now(); } }
+        else list.push({ id: npId(), ts: Date.now(), text: text, pick: NP.pick });
+        var ok = npStore(list);
+        NP.text = ""; NP.pick = null; NP.editId = null;
+        NP.msg = ok ? (wasEdit ? "Changes saved." : "Saved.") : "This browser would not save the note.";
+        npSheet();
+    }
+    function npCopy() {
+        var text = npCopyText();
+        function done(ok) { NP.msg = ok ? "Copied. Paste it into the chat." : "Could not copy. Select the text and copy it yourself."; var t = $("np-text"); if (t) NP.text = t.value; npSheet(); }
+        function fallback() {
+            var ta = document.createElement("textarea");
+            ta.value = text; ta.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0";
+            document.body.appendChild(ta); ta.select();
+            var ok = false;
+            try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+            ta.remove();
+            done(ok);
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { done(true); }, fallback);
+        else fallback();
+    }
+    function npActions(act, el) {   // the Notes buttons; returns true when it handled the tap
+        var t = $("np-text");
+        switch (act) {
+            case "np-open": NP.msg = ""; npSheet(); return true;
+            case "np-endpick": npEndPick(null); return true;
+            case "np-point": npStartPick(); return true;
+            case "np-unpick": if (t) NP.text = t.value; NP.pick = null; npSheet(); return true;
+            case "np-save": npSave(); return true;
+            case "np-cancel": NP.text = ""; NP.pick = null; NP.editId = null; NP.msg = ""; npSheet(); return true;
+            case "np-copy": npCopy(); return true;
+            case "np-edit": {
+                var n = npLoad().filter(function (x) { return x.id === el.dataset.id; })[0];
+                if (!n) return true;
+                NP.editId = n.id; NP.text = n.text || ""; NP.pick = n.pick || null; NP.msg = ""; npSheet();
+                return true;
+            }
+            case "np-del":
+                if (el.dataset.armed !== "1") { el.dataset.armed = "1"; el.textContent = "Tap again"; el.classList.add("armed"); return true; }
+                npStore(npLoad().filter(function (x) { return x.id !== el.dataset.id; }));
+                if (NP.editId === el.dataset.id) { NP.editId = null; NP.text = ""; NP.pick = null; }
+                NP.msg = "Deleted."; if (t && !NP.editId) NP.text = t.value;
+                npSheet();
+                return true;
+        }
+        return false;
+    }
+    window.addEventListener("error", function (e) { NP.last.err = String(e && e.message || "").slice(0, 200); });
+    window.addEventListener("unhandledrejection", function (e) { NP.last.err = String((e && e.reason && (e.reason.message || e.reason)) || "").slice(0, 200); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && NP.picking) { e.preventDefault(); e.stopImmediatePropagation(); npEndPick(null); } }, true);
 
     // ---- sync sheet
     function openSync() {
@@ -1089,6 +1330,7 @@
         if (!el) return;
         var act = el.dataset.act, M;
         if (act === "cell" && G.fired) { G.fired = false; return; }   // the hold already opened the note sheet
+        if (act.indexOf("np-") === 0 && npActions(act, el)) return;
         switch (act) {
             case "chip": if (S.needLogin && configured()) syncNow(true); else openSync(); break;
             case "day": setDate(addDays(D(), +el.dataset.n)); break;
@@ -1121,6 +1363,12 @@
                 if (el.dataset.skip) nch.skip_reason = true;   // the "Three in a row" answer is a skip reason (the laptop files it with is_skip_reason = 1)
                 enqueue(nch);
                 closeSheet(); toast("Note saved. It will sync when there is internet."); break;
+            }
+            case "meal-pick": {
+                var grp = pickPill(el);
+                if (grp.dataset.ai !== undefined && AI.items[+grp.dataset.ai]) AI.items[+grp.dataset.ai].meal = el.dataset.m;
+                else hideTypeahead();
+                break;
             }
             case "food-add": openFood({ meal: el.dataset.meal }); break;
             case "food-edit": {
@@ -1199,7 +1447,7 @@
     if ("serviceWorker" in navigator && location.protocol !== "file:") {
         navigator.serviceWorker.register("sw.js").catch(function () { /* the app still works, just not offline-first */ });
     }
-    window.DUCK = { state: function () { return S; }, model: model, syncNow: syncNow, render: render, version: VERSION, statusFor: statusFor, parseDuration: parseDuration,
+    window.DUCK = { state: function () { return S; }, model: model, syncNow: syncNow, render: render, version: VERSION, statusFor: statusFor, notes: { copyText: npCopyText, load: npLoad, key: NOTES_KEY }, parseDuration: parseDuration,
                     _t: { stampDay: function (d) { U.dayStamp = d; }, hiddenAt: function (ms) { U.hiddenAt = ms; }, rollover: checkRollover },   // test hooks only
                     dates: function () { return U.dates; }, resetDates: function () { resetDates(); U.enter = true; render(); }, renew: function () { return renewQuietly(true); },
                     schedItems: function (d) { return schedItems(model(), d); }, flushNow: function () { return syncNow(true); },
