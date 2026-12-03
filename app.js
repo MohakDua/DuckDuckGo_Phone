@@ -1399,10 +1399,12 @@
         cdRefresh(true);
     }
     function openCard() {
-        var M = model();
-        if (!M) { toast("No data from the laptop yet."); return; }
-        CD.date = today(); CD.note = "";
-        cdSheet();
+        try {
+            var M = model();
+            if (!M) { toast("No data from the laptop yet."); return; }
+            CD.date = today(); CD.note = "";
+            cdSheet();
+        } catch (err) { toast("The card could not open: " + String((err && err.message) || err).slice(0, 80)); }
     }
     function cdShare() {
         if (!CD.blob) return;
