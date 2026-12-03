@@ -26,7 +26,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "b29.0";
+    var VERSION = "b30.0";
     var KEY = "duck.phone.v1", SNAPKEY = "duck.phone.snap", TOK = "duck.phone.tok";
     var API = "https://www.googleapis.com/drive/v3", UP = "https://www.googleapis.com/upload/drive/v3";
     var SCOPE = "https://www.googleapis.com/auth/drive.appdata";
@@ -288,6 +288,7 @@
         $("title").textContent = TITLES[U.tab];
         $("eyebrow").textContent = M && M.snap.username ? "Hi, " + M.snap.username : "DuckGoDo";
         $("fabs").hidden = !(U.tab === "food" && M);   // the "+ Add food" and "Ask AI" pair
+        $("card-btn").hidden = !M;                     // the share-card button needs data
         morph($("daybar"), daybarHtml());
         var html;
         if (!M) html = emptyHtml();
@@ -638,7 +639,7 @@
     var GEMINI_BASE = "https://generativelanguage.googleapis.com";
     var GKEY = "duck.phone.gemini";                               // the Gemini key: its own slot - never inside S, the queue, the snapshot or anything uploaded
     var GEMINI_TIMEOUT = 45000, AI_MAX_PX = 1024, AI_MAX_SAVED = 150, AI_MAX_ITEMS = 30, AI_MAX_TEXT = 2000;
-    var AI_PROMPT = "You help log food in a personal habit tracker. From the person's description and/or photo, list what they ate as separate food items.\nReply with JSON only, in exactly this shape: {\"items\":[{\"meal\":\"breakfast|lunch|snack|dinner\",\"name\":\"short food name\",\"qty\":number,\"kcal\":number,\"protein\":number,\"food_id\":integer or null,\"grams\":number or null,\"note\":\"short text\",\"estimate\":true or false}]}\nRules:\n- kcal and protein are for ONE unit (qty 1), not the total. qty is how many units were eaten, for example 2 for two eggs.\n- Below is the person's list of saved foods, with kcal and protein per serving. When an item is the same food as a saved one, prefer it: use that saved food's id as food_id, and its name and numbers. Otherwise food_id is null and you give your own numbers.\n- A saved food line may end with a serving size, for example \"serving 150 g\" or \"serving 200 ml\". For a matched saved food that has a serving size, give the amount eaten in grams (use the number of g or ml, in the unit of that line) and set qty to 1. For every other item set grams to null and use qty.\n- Always state your portion assumption in note, in a few words, for example \"1 medium bowl, about 200 g\". Never leave note empty.\n- Set estimate to true when the numbers come from guessing portions in a photo or from a vague description, and false when they come from a saved food or a clear quantity.\n- Choose meal from what the person says. If they do not say, guess from the time: before 11:00 breakfast, 11:00 to 14:59 lunch, 15:00 to 17:59 snack, 18:00 or later dinner.\n- The entry is for the date {DATE}. The time now is {TIME}.\n- Use the person's own words for names where you can. Keep names short.\n- If there is no food in the text or photo, return {\"items\":[]}.\nSaved foods (id | name | kcal per serving | protein g per serving | serving size if known):\n{SAVED}\nThe person wrote: {TEXT}";
+    var AI_PROMPT = "You help log food in a personal habit tracker. From the person's description and/or photo, list what they ate as separate food items.\nReply with JSON only, in exactly this shape: {\"items\":[{\"meal\":\"breakfast|lunch|snack|dinner\",\"name\":\"short food name\",\"qty\":number,\"kcal\":number,\"protein\":number,\"food_id\":integer or null,\"grams\":number or null,\"note\":\"short text\",\"estimate\":true or false}]}\nRules:\n- kcal and protein are for ONE unit (qty 1), not the total. qty is how many units were eaten, for example 2 for two eggs.\n- Step 1, split. Make one item for every separate food or drink the person had. Bread and butter is two items, bread and butter. Rice with dal is two items. A spread, sauce, topping, oil, side, drink or add-on that is named is its own item, even when it is small. One prepared dish stays one item (a sandwich, a biryani, a paneer wrap) unless the person lists its parts. A quantity belongs only to the food it is written next to. In a photo, list every food you can see. Before you reply, check that every food and drink mentioned or visible is in items exactly once, and that nothing is counted twice.\n- Step 2, match each item on its own. Below is the person's list of saved foods, with kcal and protein per serving. Use a saved food (its id as food_id, with its name and numbers) only when the WHOLE item is that saved food. A saved Bread matches the item bread, but it never covers butter, and it never covers garlic bread or a sandwich. One saved food covers one item only. Never use a saved food to stand in for a different food, and never let a match absorb a second food from the same description. If a saved food is only a partial or looser fit, or you are not sure, set food_id to null and give your own numbers. If two saved foods could fit, choose the one whose name is closer.\n- A saved food line may end with a serving size, for example \"serving 150 g\" or \"serving 200 ml\". For a matched saved food that has a serving size, give the amount eaten in grams (use the number of g or ml, in the unit of that line) and set qty to 1. For every other item set grams to null and use qty.\n- For small add-ons use a normal everyday amount, not a generous one, unless the person gives an amount: a thin spread of butter on a slice of bread is about 5 g, a teaspoon of oil or ghee is about 5 g, a spoon of sugar in tea is about 4 g.\n- Always state your portion assumption in note, in a few words, for example \"1 medium bowl, about 200 g\". Never leave note empty.\n- Set estimate to true when the numbers come from guessing portions in a photo or from a vague description, and false when they come from a saved food or a clear quantity.\n- Choose meal from what the person says. If they do not say, guess from the time: before 11:00 breakfast, 11:00 to 14:59 lunch, 15:00 to 17:59 snack, 18:00 or later dinner.\n- The entry is for the date {DATE}. The time now is {TIME}.\n- Use the person's own words for names where you can. Keep names short.\n- If there is no food in the text or photo, return {\"items\":[]}.\nSaved foods (id | name | kcal per serving | protein g per serving | serving size if known):\n{SAVED}\nThe person wrote: {TEXT}";
     var AI_SCHEMA = {"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object", "properties": {"meal": {"type": "string", "enum": ["breakfast", "lunch", "snack", "dinner"]}, "name": {"type": "string"}, "qty": {"type": "number"}, "kcal": {"type": "number"}, "protein": {"type": "number"}, "food_id": {"type": "integer", "nullable": true}, "grams": {"type": "number", "nullable": true}, "note": {"type": "string"}, "estimate": {"type": "boolean"}}, "required": ["meal", "name", "qty", "kcal", "protein", "food_id", "grams", "note", "estimate"]}}}, "required": ["items"]};
     var AI_ERRORS = {
         nokey: "No Gemini key on this phone yet. Open Sync (the dot at the top) and paste your key there.",
@@ -672,16 +673,18 @@
     function clampNum(v, def, lo, hi) { var n = typeof v === "number" ? v : parseFloat(v); if (typeof v === "boolean" || isNaN(n)) return def; return Math.min(hi, Math.max(lo, n)); }
 
     function cleanItems(M, raw, hm) {
-        var out = [];
+        var out = [], used = {};   // Build 29b: "id|meal" already taken by an earlier row of this reply
         (Array.isArray(raw) ? raw : []).slice(0, AI_MAX_ITEMS).forEach(function (it) {
             if (!it || typeof it !== "object" || Array.isArray(it)) return;
             var name = String(it.name == null ? "" : it.name).replace(/\s+/g, " ").trim().slice(0, 80);
             if (!name) return;
+            var askName = name;   // Build 29b: what the AI called it, kept so "Not this one" can undo a saved-food match
             var meal = MEALS.indexOf(it.meal) >= 0 ? it.meal : mealForTime(hm);
             var qty = clampNum(it.qty, 1, 0.01, 1000), kcal = clampNum(it.kcal, 0, 0, 100000), protein = clampNum(it.protein, 0, 0, 10000);
             var fid = null;
             if (it.food_id !== null && it.food_id !== undefined && typeof it.food_id !== "boolean" && isFinite(Number(it.food_id))) fid = Math.trunc(Number(it.food_id));
-            var grams = null, unit = null, sgram = null;
+            var grams = null, unit = null, sgram = null, dup = false;
+            if (fid !== null && used[fid + "|" + meal]) { fid = null; dup = true; }   // one saved food covers ONE row (same as ai_clean_items in app.py)
             if (fid !== null) {
                 var hit = null;
                 M.foods.forEach(function (f) { if (f.id === fid) hit = f; });
@@ -694,9 +697,10 @@
                         qty = clampNum(r3(g / hit.serving_g), 1, 0.001, 1000);
                     }
                 } else fid = null;
+                if (fid !== null) used[fid + "|" + meal] = true;
             }
-            out.push({ meal: meal, name: name, qty: qty, kcal: round1(kcal), protein: round1(protein), food_id: fid, grams: grams, unit: unit, serving_g: sgram,
-                       note: String(it.note == null ? "" : it.note).replace(/\s+/g, " ").trim().slice(0, 160), estimate: !!it.estimate });
+            out.push({ meal: meal, name: name, qty: qty, kcal: round1(kcal), protein: round1(protein), food_id: fid, grams: grams, unit: unit, serving_g: sgram, ask_name: askName,
+                       note: dup ? "This looked like the same saved food as another row, so it was kept as an estimate. Check the numbers." : String(it.note == null ? "" : it.note).replace(/\s+/g, " ").trim().slice(0, 160), estimate: dup ? true : !!it.estimate });
         });
         return out;
     }
@@ -796,10 +800,41 @@
         AI.date = D(); AI.text = ""; AI.img = ""; AI.preview = ""; AI.items = []; AI.busy = false;
         aiInputSheet();
     }
+    // Build 29b: prompt history. The last 30 typed prompts, kept ONLY on this phone (localStorage "duck.ai.history"); never in a change file, Drive or the snapshot. Photos are never kept.
+    var AIH_KEY = "duck.ai.history", AIH_MAX = 30;
+    function aihLoad() {
+        try { var a = JSON.parse(localStorage.getItem(AIH_KEY) || "[]"); return Array.isArray(a) ? a.filter(function (x) { return x && typeof x.t === "string" && x.t.trim(); }).slice(0, AIH_MAX) : []; } catch (e) { return []; }
+    }
+    function aihSave(a) { try { localStorage.setItem(AIH_KEY, JSON.stringify(a.slice(0, AIH_MAX))); } catch (e) { /* storage blocked: history is just not kept */ } }
+    function aihAdd(text) {
+        text = String(text || "").trim().slice(0, AI_MAX_TEXT);
+        if (!text) return;
+        var a = aihLoad().filter(function (x) { return x.t !== text; });
+        a.unshift({ t: text, at: Date.now() });
+        aihSave(a);
+    }
+    function aihShow(on) {
+        var box = $("ai-hist"), btn = $("ai-hist-btn");
+        if (!box || !btn) return;
+        box.hidden = !on;
+        btn.setAttribute("aria-expanded", on ? "true" : "false");
+        if (on) aihPaint();
+    }
+    function aihToggle() { var box = $("ai-hist"); aihShow(box ? box.hidden : false); }
+    function aihPaint() {
+        var a = aihLoad(), box = $("ai-hist");
+        if (!a.length) { box.innerHTML = '<div class="ai-hist-empty">Nothing here yet. Prompts you ask are kept on this phone only.</div>'; return; }
+        box.innerHTML = a.map(function (x, i) {
+            return '<div class="ai-hist-row"><button type="button" class="ai-hist-use" data-act="ai-hist-use" data-i="' + i + '"><span class="ai-hist-t">' + esc(x.t) + '</span><span class="ai-hist-d">' +
+                esc(new Date(x.at || 0).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })) + '</span></button>' +
+                '<button type="button" class="ai-hist-x" data-act="ai-hist-del" data-i="' + i + '" aria-label="Delete this prompt">×</button></div>';
+        }).join("") + '<button type="button" class="ai-hist-clear" data-act="ai-hist-clear">Clear all</button>';
+    }
     function aiInputSheet() {
         var body = "<h2>Ask AI</h2><div class=\"sub\">" + esc(dayFull(AI.date)) + "</div>" +
             '<textarea id="ai-text" rows="3" maxlength="' + AI_MAX_TEXT + '" placeholder="What did you eat? For example: 2 boiled eggs and a bowl of dal for lunch">' + esc(AI.text) + "</textarea>" +
-            '<div class="btns ai-photo"><button type="button" class="btn" data-act="ai-cam">Take photo</button><button type="button" class="btn" data-act="ai-gal">Choose photo</button></div>' +
+            '<div class="btns ai-photo"><button type="button" class="btn" data-act="ai-cam">Take photo</button><button type="button" class="btn" data-act="ai-gal">Choose photo</button><button type="button" class="btn" id="ai-hist-btn" data-act="ai-hist" aria-expanded="false">History</button></div>' +
+            '<div class="ai-hist" id="ai-hist" hidden></div>' +
             '<input type="file" id="ai-file-cam" accept="image/*" capture="environment" hidden><input type="file" id="ai-file-gal" accept="image/*" hidden>' +
             '<div class="ai-thumb" id="ai-thumb" hidden><img id="ai-thumb-img" alt="Your photo"><button type="button" class="btn" data-act="ai-nophoto">Remove photo</button></div>' +
             '<div class="ai-note">The text and photo are sent to Google to be read. With a free-tier key Google may use them to improve its products. Portions guessed from a photo are rough.</div>' +
@@ -818,6 +853,7 @@
         if (!key) { aiErr(AI_ERRORS.nokey, true); return; }
         if (!navigator.onLine) { aiErr(AI_ERRORS.offline); return; }
         aiErr("");
+        if (AI.text) aihAdd(AI.text);
         AI.busy = true;
         $("ai-go").disabled = true; $("ai-go").textContent = "Asking…";
         var M = model(), hm = aiHM();
@@ -850,10 +886,17 @@
                 '<div><label>kcal / serving</label><input type="number" inputmode="decimal" step="any" min="0" data-f="kcal" value="' + it.kcal + '"></div>' +
                 '<div><label>Protein g / serving</label><input type="number" inputmode="decimal" step="any" min="0" data-f="protein" value="' + it.protein + '"></div></div>' +
                 (it.grams != null && it.serving_g ? '<label>Amount eaten (' + esc(it.unit) + ')</label><input type="number" inputmode="decimal" step="any" min="0" data-f="grams" value="' + it.grams + '">' : "") +
-                '<div class="ai-r3">' + (it.estimate ? '<span class="ai-badge">estimate</span>' : "") + (it.food_id != null ? '<span class="ai-badge ai-saved">saved food</span>' : "") +
+                '<div class="ai-r3">' + (it.estimate ? '<span class="ai-badge">estimate</span>' : "") + (it.food_id != null ? '<span class="ai-badge ai-saved">matched: ' + esc(it.name) + '</span><button type="button" class="ai-unmatch" data-act="ai-unmatch" data-i="' + i + '">Not this one</button>' : "") +
                 '<span class="ai-assumed">' + esc(it.note) + "</span></div></div>";
         }).join("");
         aiTotals();
+    }
+    function aiUnmatch(i) {   // Build 29b: the AI matched a saved food that is not what was eaten; keep the row as a plain estimate (same as the laptop)
+        var it = AI.items[i];
+        if (!it || it.food_id == null) return;
+        it.food_id = null; it.grams = null; it.unit = null; it.serving_g = null;
+        it.name = it.ask_name || it.name; it.estimate = true; it.note = "Not matched to a saved food. Check the numbers.";
+        aiRows();
     }
     function aiTotals() {
         var k = 0, p = 0, n = 0;
@@ -916,7 +959,7 @@
     // block to paste into a chat. PRIVACY: an input's value is NEVER recorded (a pick on a field records its label only), nothing is recorded from
     // anything marked data-np-skip, and the notes stay in this phone's browser (localStorage "duck.notes"): never in the sync queue, Drive or the laptop.
     // COUPLING: the laptop has its own copy (static/script.js, "NOTES" section); keep the Copy all format and the pick fields the same.
-    var NOTES_KEY = "duck.notes", NP_BUILD = "b29";
+    var NOTES_KEY = "duck.notes", NP_BUILD = "b30";
     var NP = { picking: false, text: "", pick: null, editId: null, msg: "", last: { toast: "", err: "" } };
     var NP_BLOCK = ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend", "dblclick", "contextmenu", "auxclick"];
     function npLoad() { try { var a = JSON.parse(localStorage.getItem(NOTES_KEY) || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return npMem; } }
@@ -993,9 +1036,23 @@
                     '</span><button type="button" class="np-x" data-act="np-del" data-id="' + esc(n.id) + '" aria-label="Delete this note">×</button></div><div class="np-note-text">' + esc(n.text || "(no text)") + "</div>" +
                     (n.pick ? '<div class="np-note-pick">' + esc(n.pick.selector) + (n.pick.text ? ' · "' + esc(n.pick.text) + '"' : "") + "</div>" : "") + "</div>";
             }).join("") : '<div class="np-empty">No notes yet.</div>') + "</div>" +
-            '<div class="btns"><button type="button" class="btn" data-act="np-copy">Copy all</button><button type="button" class="btn" data-act="close">Close</button></div>';
-        openSheet(body);
+            '<div class="btns"><button type="button" class="btn" data-act="np-copy">Copy all</button><button type="button" class="btn" data-act="np-close">Close</button></div>';
+        // Build 29b: Notes has its OWN sheet, above every other sheet, so it can be opened on top of the logger, a habit sheet, Ask AI and so on without closing them
+        var sh = $("np-sheet");
+        sh.innerHTML = body;
+        sh.classList.add("open");
+        sh.setAttribute("aria-hidden", "false");
+        $("np-backdrop").classList.add("open");
+        document.body.classList.add("np-open");
+        NP.sheetAt = Date.now();
     }
+    function npHide() {
+        $("np-sheet").classList.remove("open");
+        $("np-sheet").setAttribute("aria-hidden", "true");
+        $("np-backdrop").classList.remove("open");
+        document.body.classList.remove("np-open");
+    }
+    function npClose() { npHide(); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }
     function npTarget(ev) {
         var el = ev.target;
         return el && el.nodeType === 1 && el.id !== "np-chip" ? el : null;
@@ -1013,7 +1070,7 @@
     }
     function npStartPick() {
         var t = $("np-text"); if (t) NP.text = t.value;
-        closeSheet();
+        npHide();   // only the Notes sheet goes away; a sheet that was open underneath stays, so you can point at it
         NP.picking = true;
         document.body.classList.add("np-picking");
         var chip = $("np-chip"); chip.hidden = false;
@@ -1061,6 +1118,7 @@
         switch (act) {
             case "np-open": NP.msg = ""; npSheet(); return true;
             case "np-endpick": npEndPick(null); return true;
+            case "np-close": npClose(); return true;
             case "np-point": npStartPick(); return true;
             case "np-unpick": if (t) NP.text = t.value; NP.pick = null; npSheet(); return true;
             case "np-save": npSave(); return true;
@@ -1085,6 +1143,312 @@
     window.addEventListener("error", function (e) { NP.last.err = String(e && e.message || "").slice(0, 200); });
     window.addEventListener("unhandledrejection", function (e) { NP.last.err = String((e && e.reason && (e.reason.message || e.reason)) || "").slice(0, 200); });
     document.addEventListener("keydown", function (e) { if (e.key === "Escape" && NP.picking) { e.preventDefault(); e.stopImmediatePropagation(); npEndPick(null); } }, true);
+
+    // ---------------------------------------------------------------- EXPORT CARD (Build 30)
+    // A picture of one day (plus the last 14) to post. It is drawn on a canvas right here on the phone: nothing is uploaded and nothing is stored
+    // except your choices (which habits, the shape, two switches) in their own slot, duck.phone.card. The comment is never stored.
+    var CARDKEY = "duck.phone.card";
+    var CARD_CAP = { story: 10, square: 8 };
+    var CARD_RED = "#a9625f", CARD_YEL = "#bba55f", CARD_ACCENT = "#7fa98a";
+    var FULLDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+    var FULLMONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    var CD = { date: "", shape: "story", ids: null, strip: true, misses: true, note: "", url: "", blob: null, tok: 0, timer: 0 };
+    function cdLoad() {
+        try {
+            var o = JSON.parse(localStorage.getItem(CARDKEY) || "{}");
+            if (o.shape === "square" || o.shape === "story") CD.shape = o.shape;
+            if (Array.isArray(o.ids)) CD.ids = o.ids.filter(function (x) { return typeof x === "number"; });
+            if (o.strip === false) CD.strip = false;
+            if (o.misses === false) CD.misses = false;
+        } catch (e) { /* defaults */ }
+    }
+    function cdSave() { try { localStorage.setItem(CARDKEY, JSON.stringify({ shape: CD.shape, ids: CD.ids, strip: CD.strip, misses: CD.misses })); } catch (e) { /* kept for this visit */ } }
+    function cdMute(hex) {   // a habit's own colour, softened a little so the card stays quiet
+        var m = /^#?([0-9a-f]{6})$/i.exec(String(hex || "").trim());
+        if (!m) m = /^#?([0-9a-f]{6})$/i.exec(DEFAULT_GREEN);
+        var n = parseInt(m[1], 16);
+        function mx(c) { return Math.round(c * 0.78 + 128 * 0.22); }
+        return "rgb(" + mx(n >> 16) + "," + mx((n >> 8) & 255) + "," + mx(n & 255) + ")";
+    }
+    function cdCell(M, h, date) {   // like cellOf, but a Calories / Protein day older than the 21 days of food the phone holds is read from the habit's own entry
+        if (h.food_metric && diffDays(today(), date) > 20) { var e = (M.entries[h.id] || {})[date]; return e ? [e[0], e[1]] : ["grey", null]; }
+        return cellOf(M, h, date);
+    }
+    function cdN(n) { return Number(n).toLocaleString("en-US", { maximumFractionDigits: 1 }); }
+    function cdVal(h, val) {   // plain text for a row's right side: "9,400 / 10,000", "1,850 ≤ 2,000", "2h 40m / 2h"
+        if (h.routine || h.tracking_type === "check" || val == null) return "";
+        var time = h.tracking_type === "time";
+        var goal = h.target ? (h.direction === "max" ? " ≤ " : " / ") + (time ? formatDuration(h.target) : cdN(h.target)) : "";
+        var unit = h.food_metric === "protein" ? "g" : h.food_metric ? "" : (time ? "" : h.unit || "");
+        return (time ? formatDuration(val) : cdN(val)) + goal + (unit ? " " + unit : "");
+    }
+    function cdSpec(M, date, ids) {
+        var hs = M.habits.filter(function (h) { return ids.indexOf(h.id) >= 0; });
+        var days = []; for (var i = 13; i >= 0; i--) days.push(addDays(date, -i));
+        function perfect(d) { return hs.length > 0 && hs.every(function (h) { return cdCell(M, h, d)[0] === "green"; }); }
+        var done = 0, reds = 0, open = 0;
+        var rows = hs.map(function (h) {
+            var c = cdCell(M, h, date), st = c[0], goal = h.target || (h.tracking_type === "steps" ? 10000 : 0);
+            if (st === "green") done++; else if (st === "red" || st === "yellow") reds++; else open++;
+            var frac = (c[1] != null && goal > 0 && h.tracking_type !== "check" && !h.routine) ? Math.max(0, Math.min(1, c[1] / goal)) : null;
+            return { id: h.id, name: h.name, color: cdMute(h.color), st: st, text: cdVal(h, c[1]), frac: frac };
+        });
+        var strip = hs.map(function (h) {
+            var cells = days.map(function (d) { return cdCell(M, h, d)[0]; });
+            return { name: h.name, color: cdMute(h.color), cells: cells, pct: Math.round(100 * cells.filter(function (s) { return s === "green"; }).length / 14) };
+        });
+        var end = date;
+        if (!perfect(end) && date === today() && !reds) end = addDays(end, -1);   // today is still in progress; a miss logged today ends the streak
+        var streak = 0, capped = false, d = end;
+        while (perfect(d)) { streak++; d = addDays(d, -1); if (diffDays(today(), d) > 60) { capped = true; break; } }
+        var best = 0, run = 0;
+        for (var k = 60; k >= 0; k--) { if (perfect(addDays(today(), -k))) { run++; if (run > best) best = run; } else run = 0; }
+        var tot = 0, hit = 0; strip.forEach(function (r) { r.cells.forEach(function (s) { tot++; if (s === "green") hit++; }); });
+        var dd = new Date(date + "T12:00:00"), n = diffDays(date, today());
+        return { date: date, title: FULLDAYS[dow(date)] + ", " + dd.getDate() + " " + FULLMONTHS[dd.getMonth()], label: n === 0 ? "Today" : n === -1 ? "Yesterday" : WEEKDAYS[dow(date)] + " " + dd.getDate() + " " + MONTHS[dd.getMonth()],
+                 rel: n === 0 ? " today" : n === -1 ? " yesterday" : "", rows: rows, strip: strip, days: days, done: done, reds: reds, open: open, total: hs.length,
+                 streak: streak, capped: capped, best: best, hit: tot ? Math.round(100 * hit / tot) : 0 };
+    }
+    function cdHeadline(sp, misses) {
+        if (sp.total && sp.done === sp.total) return "Perfect day";
+        if (!misses) return "";
+        if (sp.reds === 1) return "One miss" + sp.rel;
+        if (sp.reds > 1) return sp.reds + " misses" + sp.rel;
+        return sp.open + (sp.rel === " today" ? " still to do" : " not logged");
+    }
+    function cdStreakText(sp) { return sp.streak ? sp.streak + (sp.capped ? "+" : "") + "-day streak" : ""; }
+    function cdLayout(sp, o, noteLines) {   // heights in card units (the card is 540 wide); shrinks the rows until it fits, then drops the 14-day strip
+        var sq = o.shape === "square", H = sq ? 540 : 960, N = sp.rows.length || 1, noteH = noteLines ? noteLines * 22 + 16 : 0;
+        if (sq) {
+            var rh = Math.floor((H - 28 - 34 - 108 - 54 - noteH) / N);
+            rh = Math.max(30, Math.min(46, rh));
+            return { H: H, rh: rh, srh: 0, strip: false, boxY: 108, noteH: noteH };
+        }
+        var boxY = 236, want = !!o.strip;
+        function total(rh, srh, strip) { return boxY + 40 + N * rh + 14 + (strip ? 16 + 54 + N * srh + 12 : 0) + noteH; }
+        var limit = H - 56;
+        for (var r = 46; r >= 34; r -= 2) {
+            var s = Math.max(22, Math.min(28, r - 14));
+            if (want && total(r, s, true) <= limit) return { H: H, rh: r, srh: s, strip: true, boxY: boxY, noteH: noteH };
+            if (!want && total(r, 0, false) <= limit) return { H: H, rh: r, srh: 0, strip: false, boxY: boxY, noteH: noteH };
+        }
+        for (var r2 = 46; r2 >= 34; r2 -= 2) if (total(r2, 0, false) <= limit) return { H: H, rh: r2, srh: 0, strip: false, boxY: boxY, noteH: noteH };
+        return { H: H, rh: 34, srh: 0, strip: false, boxY: boxY, noteH: noteH };
+    }
+    function cdWrap(c, text, maxW, maxLines) {
+        var words = String(text || "").trim().split(/\s+/).filter(Boolean), lines = [], cur = "";
+        for (var i = 0; i < words.length; i++) {
+            var t = cur ? cur + " " + words[i] : words[i];
+            if (c.measureText(t).width <= maxW || !cur) cur = t; else { lines.push(cur); cur = words[i]; }
+        }
+        if (cur) lines.push(cur);
+        if (lines.length > maxLines) { lines = lines.slice(0, maxLines); lines[maxLines - 1] = lines[maxLines - 1].replace(/\s*\S{0,3}$/, "") + "…"; }
+        return lines;
+    }
+    function cdFit(c, text, maxW) { var t = String(text); if (c.measureText(t).width <= maxW) return t; while (t.length > 1 && c.measureText(t + "…").width > maxW) t = t.slice(0, -1); return t + "…"; }
+    function cdRR(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+    function cdDraw(canvas, sp, o) {   // o = {shape, strip, misses, note, bar, user}
+        var sq = o.shape === "square", W = 540, c = canvas.getContext("2d");
+        var font = function (w, px) { return w + " " + px + 'px Inter, -apple-system, "Segoe UI", Roboto, sans-serif'; };
+        var T = { bg: "#161716", card: "#202221", line: "rgba(255,255,255,0.07)", text: "#ecece8", dim: "#9a9c94", faint: "#6b6d66", grey: "#333430" };
+        c.setTransform(1, 0, 0, 1, 0, 0);
+        c.font = font(400, 16);
+        var padX = sq ? 28 : 36, innerW = W - 2 * padX;
+        var noteLines = o.note ? cdWrap(c, o.note, innerW, sq ? 2 : 3) : [];
+        var L = cdLayout(sp, o, noteLines.length);
+        canvas.width = W * 2; canvas.height = L.H * 2;
+        c.setTransform(2, 0, 0, 2, 0, 0);
+        c.fillStyle = T.bg; c.fillRect(0, 0, W, L.H);
+        c.textBaseline = "middle";
+        function txt(s, x, y, f, col, align, ls) {
+            c.font = f; c.fillStyle = col; c.textAlign = align || "left";
+            try { c.letterSpacing = ls || "0px"; } catch (e) { /* older browsers: no spacing */ }
+            c.fillText(s, x, y);
+            try { c.letterSpacing = "0px"; } catch (e2) { /* ignore */ }
+        }
+        var accent = o.bar || CARD_ACCENT, headline = cdHeadline(sp, o.misses), streakT = cdStreakText(sp);
+        function cellColor(st, own) { return st === "green" ? own : st === "red" ? (o.misses ? CARD_RED : T.grey) : st === "yellow" ? (o.misses ? CARD_YEL : T.grey) : T.grey; }
+        function ring(cx, cy, r, lw) {
+            c.lineWidth = lw; c.lineCap = "round";
+            c.strokeStyle = T.line; c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.stroke();
+            if (sp.total && sp.done) { c.globalAlpha = 0.85; c.strokeStyle = accent; c.beginPath(); c.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * sp.done / sp.total); c.stroke(); c.globalAlpha = 1; }
+        }
+        // header
+        txt("DAILY CHECK-IN", padX, sq ? 38 : 54, font(600, 12), T.faint, "left", "1.2px");
+        txt(sp.title, padX, sq ? 64 : 84, font(600, 23), T.text);
+        if (sq) {
+            var l3 = headline + (headline && streakT ? "  ·  " : "") + streakT;
+            if (l3) txt(l3, padX, 88, font(400, 13), T.dim);
+            ring(W - padX - 28, 62, 25, 5);
+            txt(sp.done + "/" + sp.total, W - padX - 28, 62, font(600, 15), T.text, "center");
+        } else {
+            if (o.user) txt(o.user, padX, 108, font(400, 14), T.dim);
+            if (streakT) {
+                c.font = font(600, 13);
+                var cw = c.measureText(streakT).width + 38;
+                cdRR(c, W - padX - cw, 50, cw, 30, 15); c.fillStyle = "#262826"; c.fill(); c.strokeStyle = T.line; c.lineWidth = 1; c.stroke();
+                c.beginPath(); c.arc(W - padX - cw + 15, 65, 4, 0, Math.PI * 2); c.fillStyle = accent; c.fill();
+                txt(streakT, W - padX - cw + 26, 65, font(600, 13), accent);
+            }
+            ring(padX + 42, 176, 36, 6);
+            txt(sp.done + "/" + sp.total, padX + 42, 173, font(600, 22), T.text, "center");
+            txt("DONE", padX + 42, 192, font(600, 9), T.faint, "center", "0.8px");
+            var hx = padX + 104, hy = 176;
+            if (headline) {
+                txt(headline, hx, hy - 20, font(600, 17), T.text);
+                if (sp.best > 0) txt("Best streak: " + sp.best + (sp.best === 1 ? " day" : " days"), hx, hy + 4, font(400, 13), T.dim);
+                if (sp.strip.length) txt("14-day hit rate: " + sp.hit + "%", hx, hy + 24, font(400, 13), T.dim);
+            } else {
+                if (sp.best > 0) txt("Best streak: " + sp.best + (sp.best === 1 ? " day" : " days"), hx, hy - 8, font(400, 13), T.dim);
+                if (sp.strip.length) txt("14-day hit rate: " + sp.hit + "%", hx, hy + 14, font(400, 13), T.dim);
+            }
+        }
+        // today box
+        var bx = padX, by = L.boxY, bw = innerW, ix = bx + 20, iw = bw - 40, bh = 40 + sp.rows.length * L.rh + 14;
+        cdRR(c, bx, by, bw, bh, 16); c.fillStyle = T.card; c.fill(); c.strokeStyle = T.line; c.lineWidth = 1; c.stroke();
+        txt(sp.label.toUpperCase(), ix, by + 22, font(600, 11), T.faint, "left", "0.9px");
+        var line = L.rh >= 40, valW = 100, nameW = iw - 18 - 12 - valW - 12;
+        sp.rows.forEach(function (r, i) {
+            var top = by + 40 + i * L.rh, cy = top + L.rh / 2, ny = (line && r.frac != null) ? top + L.rh / 2 - 6 : cy;
+            if (i > 0) { c.fillStyle = T.line; c.fillRect(ix, top, iw, 1); }
+            c.font = font(400, 15); txt(cdFit(c, r.name, nameW), ix, ny, font(400, 15), T.text);
+            if (line && r.frac != null) {
+                var ly = top + L.rh / 2 + 10;
+                cdRR(c, ix, ly, nameW, 3, 1.5); c.fillStyle = T.line; c.fill();
+                if (r.frac > 0 && r.st !== "grey") { cdRR(c, ix, ly, Math.max(3, nameW * r.frac), 3, 1.5); c.fillStyle = r.st === "green" ? r.color : (o.misses ? CARD_RED : T.faint); c.fill(); }
+            }
+            if (r.text) txt(r.text, ix + iw - 18 - 12, cy, font(400, 13), T.dim, "right");
+            cdRR(c, ix + iw - 18, cy - 9, 18, 18, 5); c.fillStyle = cellColor(r.st, r.color); c.fill();
+        });
+        var bottom = by + bh;
+        // last 14 days
+        if (L.strip) {
+            var sy = bottom + 16, sh = 54 + sp.strip.length * L.srh + 12, cw2 = 15, gap = 3, sx = ix + 76 + 12;
+            cdRR(c, bx, sy, bw, sh, 16); c.fillStyle = T.card; c.fill(); c.strokeStyle = T.line; c.lineWidth = 1; c.stroke();
+            txt("LAST 14 DAYS", ix, sy + 22, font(600, 11), T.faint, "left", "0.9px");
+            txt("HIT RATE", ix + iw, sy + 22, font(600, 11), T.faint, "right", "0.9px");
+            sp.days.forEach(function (d, j) { txt("MTWTFSS".charAt(dow(d)), sx + j * (cw2 + gap) + cw2 / 2, sy + 42, font(600, 10), T.faint, "center"); });
+            sp.strip.forEach(function (r, i) {
+                var cy2 = sy + 54 + i * L.srh + L.srh / 2;
+                c.font = font(400, 13); txt(cdFit(c, r.name, 76), ix, cy2, font(400, 13), T.dim);
+                r.cells.forEach(function (st, j) {
+                    var x = sx + j * (cw2 + gap);
+                    cdRR(c, x, cy2 - cw2 / 2, cw2, cw2, 4); c.fillStyle = cellColor(st, r.color); c.fill();
+                    if (j === 13) { cdRR(c, x - 2, cy2 - cw2 / 2 - 2, cw2 + 4, cw2 + 4, 6); c.strokeStyle = accent; c.globalAlpha = 0.8; c.lineWidth = 1.5; c.stroke(); c.globalAlpha = 1; }
+                });
+                txt(r.pct + "%", ix + iw, cy2, font(400, 12), T.faint, "right");
+            });
+            bottom = sy + sh;
+        }
+        // comment (only when you typed one)
+        noteLines.forEach(function (ln, i) { txt(ln, padX, bottom + 24 + i * 22, font(400, 16), T.text); });
+        // footer
+        txt("DuckGoDo", padX, L.H - 30, font(400, 12), T.faint);
+        if (sq && o.user) txt(o.user, W - padX, L.H - 30, font(400, 12), T.faint, "right");
+        return L;
+    }
+    function cdOptions() { var M = model(); return { shape: CD.shape, strip: CD.strip, misses: CD.misses, note: CD.note, bar: M && M.snap.bar_color ? M.snap.bar_color : "", user: M && M.snap.username ? M.snap.username : "" }; }
+    function cdIds(M) {
+        var have = M.habits.map(function (h) { return h.id; });
+        var ids = (CD.ids || []).filter(function (x) { return have.indexOf(x) >= 0; });
+        if (!ids.length && CD.ids === null) ids = M.habits.filter(function (h) { return h.list_type === "nonneg"; }).map(function (h) { return h.id; });
+        return ids;
+    }
+    function cdFileName() { return "duckgodo-" + CD.date + "-" + CD.shape + ".png"; }
+    function cdRefresh(now) {
+        clearTimeout(CD.timer);
+        CD.timer = setTimeout(function () {
+            var tok = ++CD.tok, M = model();
+            if (!M || !$("cd-img")) return;
+            var ids = cdIds(M), fonts = [400, 600].map(function (w) { return document.fonts && document.fonts.load ? document.fonts.load(w + " 16px Inter").catch(function () {}) : Promise.resolve(); });
+            Promise.all(fonts).then(function () {
+                if (tok !== CD.tok || !$("cd-img")) return;
+                var cv = document.createElement("canvas");
+                cdDraw(cv, cdSpec(M, CD.date, ids), cdOptions());
+                cv.toBlob(function (b) {
+                    if (tok !== CD.tok || !b || !$("cd-img")) return;
+                    if (CD.url) URL.revokeObjectURL(CD.url);
+                    CD.blob = b; CD.url = URL.createObjectURL(b);
+                    $("cd-img").src = CD.url;
+                    ["cd-share", "cd-save"].forEach(function (id) { if ($(id)) $(id).disabled = !ids.length; });
+                }, "image/png");
+            });
+        }, now ? 0 : 120);
+    }
+    function cdSheet() {
+        var M = model(); if (!M) return;
+        var ids = cdIds(M), n = diffDays(CD.date, today()), sq = CD.shape === "square", cap = CARD_CAP[CD.shape];
+        function group(type, label) {
+            var list = M.habits.filter(function (h) { return h.list_type === type; });
+            if (!list.length) return "";
+            return '<div class="cd-grp">' + label + "</div>" + list.map(function (h) {
+                return '<label class="chk"><input type="checkbox" data-act="cd-pick" data-h="' + h.id + '"' + (ids.indexOf(h.id) >= 0 ? " checked" : "") + ">" + esc(h.name) + "</label>";
+            }).join("");
+        }
+        openSheet('<h2>Share card</h2><div class="sub">A picture of your day. It is made on this phone and goes nowhere until you share it.</div>' +
+            '<div class="cd-prev"><img id="cd-img" alt="Card preview"></div>' +
+            '<div class="cd-segs"><div class="seg" role="group" aria-label="Day"><button type="button" data-act="cd-day" data-n="-1" class="' + (n === -1 ? "on" : "") + '">Yesterday</button><button type="button" data-act="cd-day" data-n="0" class="' + (n === 0 ? "on" : "") + '">Today</button></div>' +
+            '<div class="seg" role="group" aria-label="Shape"><button type="button" data-act="cd-shape" data-s="story" class="' + (!sq ? "on" : "") + '">Story</button><button type="button" data-act="cd-shape" data-s="square" class="' + (sq ? "on" : "") + '">Square</button></div></div>' +
+            '<label for="cd-note">Comment (optional)</label><textarea id="cd-note" rows="2" maxlength="120" placeholder="Leave empty for no comment">' + esc(CD.note) + "</textarea>" +
+            '<div class="btns"><button type="button" class="btn primary" id="cd-share" data-act="cd-share" disabled>Share</button><button type="button" class="btn" id="cd-save" data-act="cd-save" disabled>Save image</button></div>' +
+            '<label class="chk"><input type="checkbox" id="cd-strip" data-act="cd-strip"' + (CD.strip && !sq ? " checked" : "") + (sq ? " disabled" : "") + '>Show the last 14 days' + (sq ? " (story only)" : "") + "</label>" +
+            '<label class="chk"><input type="checkbox" data-act="cd-misses"' + (CD.misses ? " checked" : "") + ">Show misses</label>" +
+            '<label>Habits on the card <span id="cd-count">' + ids.length + " of " + cap + " at most</span></label>" +
+            group("nonneg", "Non-negotiables") + group("wip", "Work in progress") +
+            '<div class="btns"><button type="button" class="btn" data-act="close">Close</button></div>');
+        cdRefresh(true);
+    }
+    function openCard() {
+        var M = model();
+        if (!M) { toast("No data from the laptop yet."); return; }
+        CD.date = today(); CD.note = "";
+        cdSheet();
+    }
+    function cdShare() {
+        if (!CD.blob) return;
+        var file = null;
+        try { file = new File([CD.blob], cdFileName(), { type: "image/png" }); } catch (e) { file = null; }
+        if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+            navigator.share({ files: [file] }).catch(function (err) { if (!err || err.name !== "AbortError") toast("Sharing did not work here. Use Save image."); });
+            return;
+        }
+        cdSaveFile();
+    }
+    function cdSaveFile() {
+        if (!CD.url) return;
+        var a = document.createElement("a"); a.href = CD.url; a.download = cdFileName(); document.body.appendChild(a); a.click(); a.remove();
+        toast("Image saved to your downloads.");
+    }
+    function cdAction(act, el) {   // returns true when it handled the tap
+        var M = model();
+        switch (act) {
+            case "card-open": openCard(); return true;
+            case "cd-share": cdShare(); return true;
+            case "cd-save": cdSaveFile(); return true;
+            case "cd-day": CD.date = addDays(today(), +el.dataset.n); cdSheet(); return true;
+            case "cd-shape": {
+                var s = el.dataset.s, ids = cdIds(M);
+                if (s === "square" && ids.length > CARD_CAP.square) { toast("The square holds " + CARD_CAP.square + " habits. Untick a few first."); return true; }
+                CD.shape = s; cdSave(); var y = $("sheet").scrollTop; cdSheet(); $("sheet").scrollTop = y; return true;
+            }
+            case "cd-strip": CD.strip = !!el.checked; cdSave(); cdRefresh(); return true;
+            case "cd-misses": CD.misses = !!el.checked; cdSave(); cdRefresh(); return true;
+            case "cd-pick": {
+                var cur = cdIds(M), id = +el.dataset.h, cap = CARD_CAP[CD.shape];
+                if (el.checked) {
+                    if (cur.length >= cap) { el.checked = false; toast("A " + CD.shape + " card holds " + cap + " habits at most."); return true; }
+                    cur.push(id);
+                } else cur = cur.filter(function (x) { return x !== id; });
+                CD.ids = M.habits.map(function (h) { return h.id; }).filter(function (x) { return cur.indexOf(x) >= 0; });
+                cdSave();
+                if ($("cd-count")) $("cd-count").textContent = CD.ids.length + " of " + cap + " at most";
+                cdRefresh(); return true;
+            }
+        }
+        return false;
+    }
+    document.addEventListener("input", function (ev) { if (ev.target && ev.target.id === "cd-note") { CD.note = ev.target.value; cdRefresh(); } });
+    cdLoad();
 
     // ---- sync sheet
     function openSync() {
@@ -1325,12 +1689,14 @@
     document.addEventListener("click", function (ev) {
         var tab = ev.target.closest && ev.target.closest("[data-tab]");
         if (tab) { U.tab = tab.dataset.tab; try { sessionStorage.setItem("duck.tab", U.tab); } catch (e) { /* ignore */ } closeSheet(); U.enter = true; render(); return; }
+        if (ev.target.id === "np-backdrop") { if (Date.now() - (NP.sheetAt || 0) > 450) npClose(); return; }
         if (ev.target.id === "backdrop") { if (Date.now() - (U.sheetAt || 0) > 450) closeSheet(); return; }
         var el = ev.target.closest && ev.target.closest("[data-act]");
         if (!el) return;
         var act = el.dataset.act, M;
         if (act === "cell" && G.fired) { G.fired = false; return; }   // the hold already opened the note sheet
         if (act.indexOf("np-") === 0 && npActions(act, el)) return;
+        if ((act.indexOf("cd-") === 0 || act === "card-open") && cdAction(act, el)) return;
         switch (act) {
             case "chip": if (S.needLogin && configured()) syncNow(true); else openSync(); break;
             case "day": setDate(addDays(D(), +el.dataset.n)); break;
@@ -1403,10 +1769,15 @@
             case "ai-gal": if ($("ai-file-gal")) $("ai-file-gal").click(); break;
             case "ai-nophoto": AI.img = ""; AI.preview = ""; if ($("ai-thumb")) { $("ai-thumb").hidden = true; $("ai-thumb-img").removeAttribute("src"); } break;
             case "ai-go": aiAsk(); break;
+            case "ai-hist": aihToggle(); break;
+            case "ai-hist-use": { var hu = aihLoad()[+el.dataset.i]; if (hu && $("ai-text")) { $("ai-text").value = hu.t; aihShow(false); $("ai-text").focus(); } break; }
+            case "ai-hist-del": { var hd = aihLoad(); hd.splice(+el.dataset.i, 1); aihSave(hd); aihPaint(); break; }
+            case "ai-hist-clear": aihSave([]); aihPaint(); break;
             case "ai-key": openSync(); break;
             case "ai-add": aiConfirm(); break;
             case "ai-back": aiInputSheet(); break;
             case "ai-del": AI.items.splice(+el.dataset.i, 1); aiRows(); break;
+            case "ai-unmatch": aiUnmatch(+el.dataset.i); break;
             case "gk-save": {
                 var gv = ($("gk").value || "").trim();
                 if (!gv) { toast("Paste the key first."); break; }
@@ -1420,6 +1791,7 @@
         }
     });
     document.addEventListener("keydown", function (ev) {
+        if (ev.key === "Escape" && document.body.classList.contains("np-open")) { npClose(); return; }
         if (ev.key === "Escape" && U.sheet) closeSheet();
         if (ev.key === "Enter" && U.sheet && ev.target && ev.target.id === "hv") { var b = document.querySelector('[data-act="save-value"]'); if (b) b.click(); }
     });
@@ -1451,7 +1823,8 @@
                     _t: { stampDay: function (d) { U.dayStamp = d; }, hiddenAt: function (ms) { U.hiddenAt = ms; }, rollover: checkRollover },   // test hooks only
                     dates: function () { return U.dates; }, resetDates: function () { resetDates(); U.enter = true; render(); }, renew: function () { return renewQuietly(true); },
                     schedItems: function (d) { return schedItems(model(), d); }, flushNow: function () { return syncNow(true); },
-                    ai: { prompt: function () { return AI_PROMPT; }, schema: function () { return AI_SCHEMA; }, model: function () { return GEMINI_MODEL; }, hasKey: function () { return !!gkeyGet(); }, slot: GKEY } };   // test hooks only (no key getter)
+                    card: { spec: function (d, ids) { return cdSpec(model(), d, ids); }, draw: cdDraw, layout: cdLayout, headline: cdHeadline, state: function () { return CD; }, open: openCard, mute: cdMute },
+                    ai: { clean: function (raw) { return cleanItems(model(), raw, "16:00"); }, prompt: function () { return AI_PROMPT; }, schema: function () { return AI_SCHEMA; }, model: function () { return GEMINI_MODEL; }, hasKey: function () { return !!gkeyGet(); }, slot: GKEY } };   // test hooks only (no key getter)
 
     render();
     if (configured() && navigator.onLine) {
